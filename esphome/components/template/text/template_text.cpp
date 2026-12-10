@@ -3,7 +3,7 @@
 
 namespace esphome::template_ {
 
-static const char *const TAG = "template.text";
+ESPHOME_LOG_TAG(TAG, "template.text");
 
 void TemplateText::setup() {
   if (this->f_.has_value())
@@ -20,11 +20,9 @@ void TemplateText::setup() {
 
   // Need std::string for pref_->setup() to fill from flash
   std::string value{this->initial_value_ != nullptr ? this->initial_value_ : ""};
-  uint32_t key = this->get_preference_hash();
-  key += this->traits.get_min_length() << 2;
-  key += this->traits.get_max_length() << 4;
-  key += fnv1_hash(this->traits.get_pattern_c_str()) << 6;
-  this->pref_->setup(key, value);
+  const uint32_t extra = (this->traits.get_min_length() << 2) + (this->traits.get_max_length() << 4) +
+                         (fnv1_hash(this->traits.get_pattern_c_str()) << 6);
+  this->pref_->setup(this->preference_key_base_() + extra, this->old_preference_key_base_() + extra, value);
   if (!value.empty())
     this->publish_state(value);
 }
@@ -40,7 +38,7 @@ void TemplateText::update() {
 }
 
 void TemplateText::control(const std::string &value) {
-  this->set_trigger_->trigger(value);
+  this->set_trigger_.trigger(value);
 
   if (this->optimistic_)
     this->publish_state(value);

@@ -35,14 +35,13 @@
 
 #include "opentherm_macros.h"
 
-namespace esphome {
-namespace opentherm {
+namespace esphome::opentherm {
 
 static const uint8_t REPEATING_MESSAGE_ORDER = 255;
 static const uint8_t INITIAL_UNORDERED_MESSAGE_ORDER = 254;
 
 // OpenTherm component for ESPHome
-class OpenthermHub : public Component {
+class OpenthermHub final : public Component {
  protected:
   // Communication pins for the OpenTherm interface
   InternalGPIOPin *in_pin_, *out_pin_;
@@ -164,11 +163,11 @@ class OpenthermHub : public Component {
   void set_sync_mode(bool sync_mode) { this->sync_mode_ = sync_mode; }
   void set_message_loop_delay(int message_loop_delay) { this->message_loop_delay_ = message_loop_delay; }
 
-  void add_on_before_send_callback(std::function<void(OpenthermData &)> &&callback) {
-    this->before_send_callback_.add(std::move(callback));
+  template<typename F> void add_on_before_send_callback(F &&callback) {
+    this->before_send_callback_.add(std::forward<F>(callback));
   }
-  void add_on_before_process_response_callback(std::function<void(OpenthermData &)> &&callback) {
-    this->before_process_response_callback_.add(std::move(callback));
+  template<typename F> void add_on_before_process_response_callback(F &&callback) {
+    this->before_process_response_callback_.add(std::forward<F>(callback));
   }
 
   float get_setup_priority() const override { return setup_priority::HARDWARE; }
@@ -177,7 +176,23 @@ class OpenthermHub : public Component {
   void on_shutdown() override;
   void loop() override;
   void dump_config() override;
+
+#ifdef OPENTHERM_USE_SWITCH
+  void restore_switches();
+#endif
 };
 
-}  // namespace opentherm
-}  // namespace esphome
+#ifdef OPENTHERM_USE_SWITCH
+// Restores the switches at the priority and position they had as one Component each, so ESP8266 and RP2040
+// preference slots keep their order
+class OpenthermSwitchRestore final : public Component {
+ public:
+  explicit OpenthermSwitchRestore(OpenthermHub *hub) : hub_(hub) {}
+  void setup() override { this->hub_->restore_switches(); }
+
+ protected:
+  OpenthermHub *hub_;
+};
+#endif
+
+}  // namespace esphome::opentherm

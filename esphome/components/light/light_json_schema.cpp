@@ -9,52 +9,39 @@ namespace esphome::light {
 
 // See https://www.home-assistant.io/integrations/light.mqtt/#json-schema for documentation on the schema
 
-// Get JSON string for color mode.
-// ColorMode enum values are sparse bitmasks (0, 1, 3, 7, 11, 19, 35, 39, 47, 51) which would
-// generate a large jump table. Converting to bit index (0-9) allows a compact switch.
+// Color mode JSON strings - packed into flash with compile-time generated offsets.
+// Indexed by ColorModeBitPolicy bit index (1-9), so index 0 maps to bit 1 ("onoff").
+PROGMEM_STRING_TABLE(ColorModeStrings, "onoff", "brightness", "white", "color_temp", "cwww", "rgb", "rgbw", "rgbct",
+                     "rgbww");
+
+// Get JSON string for color mode. Returns nullptr for UNKNOWN (bit 0).
+// Returns ProgmemStr so ArduinoJson knows to handle PROGMEM strings on ESP8266.
 static ProgmemStr get_color_mode_json_str(ColorMode mode) {
-  switch (ColorModeBitPolicy::to_bit(mode)) {
-    case 1:
-      return ESPHOME_F("onoff");
-    case 2:
-      return ESPHOME_F("brightness");
-    case 3:
-      return ESPHOME_F("white");
-    case 4:
-      return ESPHOME_F("color_temp");
-    case 5:
-      return ESPHOME_F("cwww");
-    case 6:
-      return ESPHOME_F("rgb");
-    case 7:
-      return ESPHOME_F("rgbw");
-    case 8:
-      return ESPHOME_F("rgbct");
-    case 9:
-      return ESPHOME_F("rgbww");
-    default:
-      return nullptr;
-  }
+  unsigned bit = ColorModeBitPolicy::to_bit(mode);
+  if (bit == 0)
+    return nullptr;
+  // bit is 1-9 for valid modes, so bit-1 is always valid (0-8)
+  return ColorModeStrings::get_progmem_str(bit - 1);
 }
 
 void LightJSONSchema::dump_json(LightState &state, JsonObject root) {
   // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) false positive with ArduinoJson
   if (state.supports_effects()) {
-    root[ESPHOME_F("effect")] = state.get_effect_name().c_str();
+    root[ESPHOME_F("effect")] = json::linked(state.get_effect_name());
     root[ESPHOME_F("effect_index")] = state.get_current_effect_index();
     root[ESPHOME_F("effect_count")] = state.get_effect_count();
   }
 
-  auto values = state.remote_values;
+  auto values = state.get_reported_values();
 
   const auto color_mode = values.get_color_mode();
   const auto *mode_str = get_color_mode_json_str(color_mode);
   if (mode_str != nullptr) {
-    root[ESPHOME_F("color_mode")] = mode_str;
+    root[ESPHOME_F("color_mode")] = json::linked(mode_str);
   }
 
   if (color_mode & ColorCapability::ON_OFF)
-    root[ESPHOME_F("state")] = (values.get_state() != 0.0f) ? "ON" : "OFF";
+    root[ESPHOME_F("state")] = (values.get_state() != 0.0f) ? ESPHOME_F("ON") : ESPHOME_F("OFF");
   if (color_mode & ColorCapability::BRIGHTNESS)
     root[ESPHOME_F("brightness")] = to_uint8_scale(values.get_brightness());
 
@@ -142,6 +129,13 @@ void LightJSONSchema::parse_color_json(LightState &state, LightCall &call, JsonO
 
   if (root[ESPHOME_F("white_value")].is<uint8_t>()) {  // legacy API
     call.set_white(float(root[ESPHOME_F("white_value")]) / 255.0f);
+  }
+
+  if (root[ESPHOME_F("white")].is<uint8_t>()) {
+    // White stays full because ESPHome multiplies brightness and white
+    call.set_color_mode_if_supported(ColorMode::WHITE);
+    call.set_brightness(float(root[ESPHOME_F("white")]) / 255.0f);
+    call.set_white(1.0f);
   }
 
   if (root[ESPHOME_F("color_temp")].is<uint16_t>()) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "number_traits.h"
@@ -33,14 +35,20 @@ class NumberCall {
   NumberCall &with_cycle(bool cycle);
 
  protected:
+  float cycle_or_clamp_(float clamp, float opposite) const {
+    return (this->cycle_ && !std::isnan(opposite)) ? opposite : clamp;
+  }
   void log_perform_warning_(const LogString *message);
   void log_perform_warning_value_range_(const LogString *comparison, const LogString *limit_type, float val,
                                         float limit);
 
   Number *const parent_;
-  optional<float> value_;
+  float value_{NAN};  // NAN is unset; perform() rejects a NAN value either way
   NumberOperation operation_{NUMBER_OP_NONE};
   bool cycle_{false};
 };
+
+// Fits the scheduler's 12-byte inline slot, so web_server's deferred call does not allocate
+static_assert(sizeof(void *) != 4 || sizeof(NumberCall) <= 12, "NumberCall must stay within 12 bytes on 32-bit");
 
 }  // namespace esphome::number

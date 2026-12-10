@@ -2,6 +2,7 @@ import esphome.codegen as cg
 from esphome.components import light, uart
 import esphome.config_validation as cv
 from esphome.const import CONF_MAX_VALUE, CONF_MIN_VALUE, CONF_OUTPUT_ID
+from esphome.types import ConfigType
 
 CONF_USE_RM433_REMOTE = "use_rm433_remote"
 
@@ -13,9 +14,9 @@ SonoffD1Output = sonoff_d1_ns.class_(
 )
 
 CONFIG_SCHEMA = (
-    light.BRIGHTNESS_ONLY_LIGHT_SCHEMA.extend(
+    light.light_schema(SonoffD1Output, light.LightType.BRIGHTNESS_ONLY)
+    .extend(
         {
-            cv.GenerateID(CONF_OUTPUT_ID): cv.declare_id(SonoffD1Output),
             cv.Optional(CONF_USE_RM433_REMOTE, default=False): cv.boolean,
             cv.Optional(CONF_MIN_VALUE, default=0): cv.int_range(min=0, max=100),
             cv.Optional(CONF_MAX_VALUE, default=100): cv.int_range(min=0, max=100),
@@ -29,7 +30,7 @@ FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
 )
 
 
-async def to_code(config):
+async def to_code(config: ConfigType) -> None:
     var = cg.new_Pvariable(config[CONF_OUTPUT_ID])
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)

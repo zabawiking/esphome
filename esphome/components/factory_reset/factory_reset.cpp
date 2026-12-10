@@ -1,16 +1,16 @@
 #include "factory_reset.h"
 
 #include "esphome/core/application.h"
-#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+#include "esphome/core/progmem.h"
 
 #include <cinttypes>
 
-#if !defined(USE_RP2040) && !defined(USE_HOST)
+#if !defined(USE_RP2) && !defined(USE_HOST)
 
 namespace esphome::factory_reset {
 
-static const char *const TAG = "factory_reset";
+ESPHOME_LOG_TAG(TAG, "factory_reset");
 static const uint32_t POWER_CYCLES_KEY = 0xFA5C0DE;
 
 static bool was_power_cycled() {
@@ -19,7 +19,8 @@ static bool was_power_cycled() {
 #endif
 #ifdef USE_ESP8266
   auto reset_reason = EspClass::getResetReason();
-  return strcasecmp(reset_reason.c_str(), "power On") == 0 || strcasecmp(reset_reason.c_str(), "external system") == 0;
+  return ESPHOME_strcasecmp_P(reset_reason.c_str(), ESPHOME_PSTR("power On")) == 0 ||
+         ESPHOME_strcasecmp_P(reset_reason.c_str(), ESPHOME_PSTR("external system")) == 0;
 #endif
 #ifdef USE_LIBRETINY
   auto reason = lt_get_reboot_reason();
@@ -39,8 +40,8 @@ void FactoryResetComponent::dump_config() {
 }
 
 void FactoryResetComponent::save_(uint8_t count) {
-  this->flash_.save(&count);
-  global_preferences->sync();
+  if (this->flash_.save(&count))
+    this->flash_.sync();
   this->defer([count, this] { this->increment_callback_.call(count, this->required_count_); });
 }
 
@@ -54,8 +55,6 @@ void FactoryResetComponent::setup() {
     if (count == this->required_count_) {
       ESP_LOGW(TAG, "Reset count reached, factory resetting");
       global_preferences->reset();
-      // delay to allow log to be sent
-      delay(100);         // NOLINT
       App.safe_reboot();  // should not return
     }
     this->save_(count);
@@ -71,4 +70,4 @@ void FactoryResetComponent::setup() {
 
 }  // namespace esphome::factory_reset
 
-#endif  // !defined(USE_RP2040) && !defined(USE_HOST)
+#endif  // !defined(USE_RP2) && !defined(USE_HOST)
